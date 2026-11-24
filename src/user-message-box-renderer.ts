@@ -1,13 +1,21 @@
 /**
- * Patches Pi's user message component to draw the accent-gutter box.
- * Rebuilds markdown when the paste is small enough; otherwise keeps native render.
+ * Patches Pi's user message component to draw a blue rule on a faint wash.
+ * The wash uses the edit tool's inline-emphasis mix: theme border into the
+ * window color. One blank line above and below is part of that wash.
+ * Large pastes keep Pi's native render.
  */
 import {
+  backgroundAnsi,
+  getTerminalColorMode,
   Markdown,
+  mixColors,
+  rgbColor,
   truncateToWidth,
   visibleWidth,
+  type Color,
   type DefaultTextStyle,
   type MarkdownTheme,
+  type TerminalColorMode,
 } from "@earendil-works/pi-tui";
 import {
   patchUserMessageRenderPrototype,
@@ -20,16 +28,15 @@ import {
 
 export type { PatchableUserMessagePrototype } from "./user-message-box-patch.js";
 import {
-  addUserMessageVerticalPadding,
-  applyUserMessageBackground,
   normalizeUserMessageContentLine,
   normalizeUserMessageContentLines,
-  type UserMessageBackgroundTheme,
 } from "./user-message-box-utils.js";
 
-export interface UserMessageTheme extends UserMessageBackgroundTheme {
+export interface UserMessageTheme {
   fg(color: string, text: string): string;
-  bold?(text: string): string;
+  colors?: { border?: Color };
+  appearance?: "dark" | "light";
+  getColorMode?: () => TerminalColorMode;
 }
 
 interface CachedUserMessageMarkdownRenderer {
@@ -56,99 +63,65 @@ interface CachedUserMessageBodyLines {
   lines: string[];
 }
 
-const MIN_BORDER_WIDTH = 8;
-const TITLE_TEXT = " user ";
-const CONTENT_HORIZONTAL_PADDING_COLUMNS = 1;
-const USER_MESSAGE_TOP_MARGIN_LINES = 1;
-const USER_MESSAGE_PATCH_VERSION = 16;
+const USER_RULE = "▌";
+const USER_RULE_GAP = " ";
+const USER_RULE_PREFIX_WIDTH =
+  visibleWidth(USER_RULE) + visibleWidth(USER_RULE_GAP);
+const MARGIN_LINES = 1;
+/** Same ratio as the edit tool's inline emphasis wash. */
+const INLINE_EMPHASIS_MIX_RATIO = 0.26;
+const WINDOW_BG = {
+  dark: rgbColor(0, 0, 0),
+  light: rgbColor(255, 255, 255),
+} as const;
+const USER_MESSAGE_PATCH_VERSION = 30;
+const washBackgrounds = new WeakMap<object, string>();
 const MAX_USER_MESSAGE_MARKDOWN_TEXT_LENGTH = 100_000;
 const MAX_USER_MESSAGE_MARKDOWN_LINE_COUNT = 2_000;
 
-function colorBorder(
-  theme: UserMessageTheme | undefined,
-  text: string,
-): string {
-  if (!text || !theme) {
-    return text;
-  }
-
+function colorBar(theme: UserMessageTheme | undefined): string {
+  if (!theme) return USER_RULE;
   try {
-    return theme.fg("border", text);
+    return theme.fg("border", USER_RULE);
   } catch {
-    return text;
+    return USER_RULE;
   }
 }
 
-function colorTitle(
+function contentWidthFor(totalWidth: number): number {
+  return Math.max(0, totalWidth - USER_RULE_PREFIX_WIDTH);
+}
+
+function prefixBar(bar: string, line: string, contentWidth: number): string {
+  const normalized = normalizeUserMessageContentLine(line);
+  if (!normalized || contentWidth <= 0) return bar;
+  const content = truncateToWidth(normalized, contentWidth, "");
+  return content ? `${bar}${USER_RULE_GAP}${content}` : bar;
+}
+
+function washBackground(theme: UserMessageTheme | undefined): string | undefined {
+  const border = theme?.colors?.border;
+  if (!theme || !border) return undefined;
+  const cached = washBackgrounds.get(theme);
+  if (cached) return cached;
+  const window = WINDOW_BG[theme.appearance === "light" ? "light" : "dark"];
+  const ansi = backgroundAnsi(
+    mixColors(window, border, INLINE_EMPHASIS_MIX_RATIO, "srgb"),
+    theme.getColorMode?.() ?? getTerminalColorMode(),
+  );
+  washBackgrounds.set(theme, ansi);
+  return ansi;
+}
+
+function tintFullWidth(
   theme: UserMessageTheme | undefined,
-  title: string,
-): string {
-  if (!title) {
-    return title;
-  }
-
-  const base = theme?.bold ? theme.bold(title) : title;
-  if (!theme) {
-    return base;
-  }
-
-  try {
-    return theme.fg("accent", base);
-  } catch {
-    return base;
-  }
-}
-
-function colorUserBackground(
-  theme: UserMessageTheme | undefined,
-  text: string,
-): string {
-  return applyUserMessageBackground(theme, text);
-}
-
-function computeBoxInnerWidth(totalWidth: number): number {
-  return Math.max(0, totalWidth - 2);
-}
-
-function buildTopBorder(
-  totalWidth: number,
-  theme: UserMessageTheme | undefined,
-): string {
-  const innerWidth = computeBoxInnerWidth(totalWidth);
-  const title = truncateToWidth(TITLE_TEXT, innerWidth, "");
-  const fill = "─".repeat(Math.max(0, innerWidth - visibleWidth(title)));
-  const row = `${colorBorder(theme, "╭")}${colorTitle(theme, title)}${colorBorder(theme, `${fill}╮`)}`;
-
-  return colorUserBackground(theme, row);
-}
-
-function buildBottomBorder(
-  totalWidth: number,
-  theme: UserMessageTheme | undefined,
-): string {
-  const innerWidth = computeBoxInnerWidth(totalWidth);
-  const row = `${colorBorder(theme, "╰")}${colorBorder(theme, `${"─".repeat(innerWidth)}╯`)}`;
-
-  return colorUserBackground(theme, row);
-}
-
-function getUserMessageContentWidth(totalWidth: number): number {
-  return Math.max(1, totalWidth - 2 - CONTENT_HORIZONTAL_PADDING_COLUMNS * 2);
-}
-
-function wrapContentLine(
   line: string,
-  totalWidth: number,
-  theme: UserMessageTheme | undefined,
+  width: number,
 ): string {
-  const sidePadding = " ".repeat(CONTENT_HORIZONTAL_PADDING_COLUMNS);
-  const innerWidth = getUserMessageContentWidth(totalWidth);
-  const normalizedLine = normalizeUserMessageContentLine(line);
-  const content = truncateToWidth(normalizedLine, innerWidth, "", true);
-  const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(content)));
-  const row = `${colorBorder(theme, "│")}${sidePadding}${content}${padding}${sidePadding}${colorBorder(theme, "│")}`;
-
-  return colorUserBackground(theme, row);
+  const gap = width - visibleWidth(line);
+  const padded = gap > 0 ? line + " ".repeat(gap) : line;
+  const background = washBackground(theme);
+  return background ? `${background}${padded}\x1b[49m` : padded;
 }
 
 function createMarkdownRenderer(markdownState: UserMessageMarkdownState): {
@@ -402,12 +375,12 @@ export function patchNativeUserMessagePrototype(
     prototype,
     USER_MESSAGE_PATCH_VERSION,
     (originalRender) =>
-      function renderWithNativeUserBorder(width: number): string[] {
+      function renderUserRule(width: number): string[] {
         const safeWidth = Math.max(0, Math.floor(width));
         if (!isEnabled())
           return originalRender.call(this, safeWidth) as string[];
         const canCacheFinalOutput = typeof this === "object" && this !== null;
-        if (safeWidth < MIN_BORDER_WIDTH)
+        if (safeWidth < USER_RULE_PREFIX_WIDTH)
           return originalRender.call(this, safeWidth) as string[];
         const markdownState = canCacheFinalOutput
           ? extractUserMessageMarkdownState(this as { children?: unknown[] })
@@ -429,7 +402,7 @@ export function patchNativeUserMessagePrototype(
           }
         }
 
-        const innerWidth = getUserMessageContentWidth(safeWidth);
+        const innerWidth = contentWidthFor(safeWidth);
         const lines = renderUserMessageBodyLines(
           this,
           innerWidth,
@@ -437,16 +410,23 @@ export function patchNativeUserMessagePrototype(
           markdownState,
           originalBodyLineCache,
         );
+        const bar = colorBar(theme);
         const contentLines = normalizeUserMessageContentLines(lines);
-        const bodyLines = contentLines.length > 0 ? contentLines : [""];
-        const output = [
-          ...Array.from({ length: USER_MESSAGE_TOP_MARGIN_LINES }, () => ""),
-          buildTopBorder(safeWidth, theme),
-          ...addUserMessageVerticalPadding(bodyLines).map((renderLine) =>
-            wrapContentLine(renderLine, safeWidth, theme),
-          ),
-          buildBottomBorder(safeWidth, theme),
-        ];
+        const blank = tintFullWidth(theme, bar, safeWidth);
+        const output =
+          contentLines.length === 0
+            ? []
+            : [
+                ...Array.from({ length: MARGIN_LINES }, () => blank),
+                ...contentLines.map((line) =>
+                  tintFullWidth(
+                    theme,
+                    prefixBar(bar, line, innerWidth),
+                    safeWidth,
+                  ),
+                ),
+                ...Array.from({ length: MARGIN_LINES }, () => blank),
+              ];
 
         if (canCacheFinalOutput) {
           finalOutputCache.set(

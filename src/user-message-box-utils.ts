@@ -1,15 +1,11 @@
+/**
+ * Line cleanup for the user-message rule.
+ * Strips prompt-control sequences and trims padding the native renderer adds.
+ */
 import { ANSI_SGR_PATTERN, sanitizeAnsiForThemedOutput } from "./ansi-utils.js";
 
 const OSC_PROMPT_CONTROL_SEQUENCE_PATTERN =
   /\x1b\](?:133|633);[A-Z](?:;[^\x07\x1b]*)?(?:\x07|\x1b\\)/g;
-const USER_MESSAGE_BACKGROUND = "userMessageBg";
-const ANSI_BG_RESET = "\x1b[49m";
-const USER_MESSAGE_VERTICAL_PADDING_LINES = 1;
-
-export interface UserMessageBackgroundTheme {
-  bg?(color: string, text: string): string;
-  getBgAnsi?(color: string): string;
-}
 
 function hasPromptControlOscSequence(text: string): boolean {
   return text.includes("\x1b]133;") || text.includes("\x1b]633;");
@@ -27,39 +23,6 @@ function stripOscPromptControlSequences(text: string): string {
 
 function sanitizeUserMessageAnsi(text: string): string {
   return sanitizeAnsiForThemedOutput(stripOscPromptControlSequences(text));
-}
-
-export function applyUserMessageBackground(
-  theme: UserMessageBackgroundTheme | undefined,
-  text: string,
-  background: string = USER_MESSAGE_BACKGROUND,
-): string {
-  if (!text) {
-    return text;
-  }
-
-  const sanitized = sanitizeUserMessageAnsi(text);
-  if (!theme) {
-    return sanitized;
-  }
-
-  try {
-    if (typeof theme.getBgAnsi === "function") {
-      return `${theme.getBgAnsi(background)}${sanitized}${ANSI_BG_RESET}`;
-    }
-  } catch (themeError) {
-    void themeError;
-  }
-
-  try {
-    if (typeof theme.bg === "function") {
-      return theme.bg(background, sanitized);
-    }
-  } catch (themeError) {
-    void themeError;
-  }
-
-  return sanitized;
 }
 
 function isVisuallyEmptyLine(line: string): boolean {
@@ -99,12 +62,4 @@ export function normalizeUserMessageContentLine(line: string): string {
   }
 
   return sanitizeUserMessageAnsi(line);
-}
-
-export function addUserMessageVerticalPadding(lines: string[]): string[] {
-  const padding = Array.from(
-    { length: USER_MESSAGE_VERTICAL_PADDING_LINES },
-    () => "",
-  );
-  return [...padding, ...lines, ...padding];
 }

@@ -1,6 +1,6 @@
 # pi-custom-tool-render
 
-Individual tool rendering for Pi, forked from `@zhcsyncer/pi-tool-display-intent` 0.10.1. This package draws every tool row. `edit` and `write` results are diffs. Every other result is hidden. The accent-gutter user message box stays. There is no aggregate Run ledger and no `/tools` command. A plain click on a row opens the detail overlay. `Ctrl+O` still expands or collapses that row inline.
+Individual tool rendering for Pi, forked from `@zhcsyncer/pi-tool-display-intent` 0.10.1. This package draws every tool row. `edit` and `write` results are diffs. Every other result is hidden. User messages are a blue rule on a faint wash, with one blank line above and below. There is no aggregate Run ledger and no `/tools` command. A plain click on a row opens the detail overlay. `Ctrl+O` still expands or collapses that row inline.
 
 Do not load this package together with `npm:@zhcsyncer/pi-tool-display-intent`.
 

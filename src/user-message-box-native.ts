@@ -1,5 +1,5 @@
 /**
- * Accent-gutter user message box for individual mode.
+ * Blue rule and an edit-tool inline wash for each user message. No box.
  */
 import {
   type ExtensionAPI,
