@@ -1,6 +1,6 @@
 /**
- * Runtime config for tool-row drawing.
- * Only diff layout is configurable.
+ * Runtime config for tool-row drawing and detail-overlay dismissal.
+ * Diff layout and popupCloseEvents are configurable.
  * Result visibility is not a setting. Built-in displays draw edit and write diffs.
  * Unregistered results stay hidden.
  */
@@ -17,6 +17,8 @@ export type DiffCollapsedMode = (typeof DIFF_COLLAPSED_MODES)[number];
 export interface ToolDisplayConfig {
   /** Expanded diff row cap. Zero means no cap. Not a settings key; the popup sets 0. */
   expandedPreviewMaxRows: number;
+  /** Extension event names that dismiss an open detail overlay. */
+  popupCloseEvents: readonly string[];
   diffViewMode: DiffViewMode;
   diffIndicatorMode: DiffIndicatorMode;
   diffSplitMinWidth: number;
@@ -27,6 +29,7 @@ export interface ToolDisplayConfig {
 
 export const DEFAULT_TOOL_DISPLAY_CONFIG: ToolDisplayConfig = {
   expandedPreviewMaxRows: 4000,
+  popupCloseEvents: [],
   diffViewMode: "auto",
   diffIndicatorMode: "bars",
   diffSplitMinWidth: 120,

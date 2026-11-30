@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { parse } from "yaml";
-import { DetailViewer, openDetailViewer } from "../src/detail-viewer.ts";
+import {
+  DetailViewer,
+  bindPopupCloseEvents,
+  clearOpenDetailViewer,
+  clearPopupCloseEvents,
+  hideOpenDetailViewer,
+  openDetailViewer,
+} from "../src/detail-viewer.ts";
 import {
   buildDetailModel,
   DETAIL_LIMITS,
@@ -596,4 +603,78 @@ test("open detail viewer consumes Esc before focus routing and releases the list
   finish();
   await pending;
   assert.equal(handler, undefined);
+});
+
+test("configured popup close events dismiss the open detail overlay and release Esc", async () => {
+  clearOpenDetailViewer();
+  clearPopupCloseEvents();
+  const listeners = new Map<string, Set<(data: unknown) => void>>();
+  const pi = {
+    events: {
+      on(channel: string, handler: (data: unknown) => void) {
+        const set = listeners.get(channel) ?? new Set<(data: unknown) => void>();
+        set.add(handler);
+        listeners.set(channel, set);
+        return () => set.delete(handler);
+      },
+    },
+  };
+  bindPopupCloseEvents(pi, ["questionnaire:waiting"]);
+  bindPopupCloseEvents(pi, ["questionnaire:waiting"]);
+  let closes = 0;
+  let released = false;
+  const ctx = {
+    hasUI: true,
+    mode: "tui",
+    ui: {
+      onTerminalInput() {
+        return () => {
+          released = true;
+        };
+      },
+      custom(
+        factory: (
+          tui: { terminal: { rows: number }; requestRender: () => void },
+          theme: unknown,
+          keybindings: unknown,
+          done: () => void,
+        ) => unknown,
+      ) {
+        return new Promise<void>((resolve) => {
+          factory(
+            { terminal: { rows: 24 }, requestRender() {} },
+            undefined,
+            undefined,
+            () => {
+              closes += 1;
+              resolve();
+            },
+          );
+        });
+      },
+    },
+  };
+  try {
+    const pending = openDetailViewer(ctx as never, native("original text"));
+    assert.deepEqual([...listeners.keys()], ["questionnaire:waiting"]);
+    assert.equal(listeners.get("questionnaire:waiting")?.size, 1);
+    for (const listener of listeners.get("questionnaire:waiting") ?? []) {
+      listener(undefined);
+    }
+    await pending;
+    assert.equal(closes, 1);
+    assert.equal(released, true);
+    for (const listener of listeners.get("questionnaire:waiting") ?? []) {
+      listener(undefined);
+    }
+    assert.equal(closes, 1);
+    hideOpenDetailViewer();
+    assert.equal(closes, 1);
+    bindPopupCloseEvents(pi, ["other:event"]);
+    assert.equal(listeners.get("questionnaire:waiting")?.size ?? 0, 0);
+    assert.equal(listeners.get("other:event")?.size, 1);
+  } finally {
+    clearPopupCloseEvents();
+    clearOpenDetailViewer();
+  }
 });

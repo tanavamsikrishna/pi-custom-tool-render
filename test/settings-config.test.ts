@@ -29,3 +29,41 @@ test("a missing key uses defaults", () => {
   assert.equal(loaded.error, undefined);
   assert.equal(loaded.config.diffViewMode, "auto");
 });
+
+test("popupCloseEvents is the settings list, with duplicates and non-strings skipped", () => {
+  const loaded = loadToolDisplayConfigFromSettings({
+    "pi-custom-tool-render": {
+      version: 2,
+      popupCloseEvents: ["questionnaire:waiting", "", 1, "questionnaire:waiting", "other:event"],
+    },
+  });
+  assert.equal(loaded.error, undefined);
+  assert.deepEqual(loaded.config.popupCloseEvents, [
+    "questionnaire:waiting",
+    "other:event",
+  ]);
+});
+
+test("a missing popupCloseEvents list closes on nothing", () => {
+  const loaded = loadToolDisplayConfigFromSettings({
+    "pi-custom-tool-render": { version: 2, diff: { layout: "unified" } },
+  });
+  assert.deepEqual(loaded.config.popupCloseEvents, []);
+  assert.equal(loaded.config.diffViewMode, "unified");
+});
+
+test("a non-array popupCloseEvents is an error and closes on nothing", () => {
+  const loaded = loadToolDisplayConfigFromSettings({
+    "pi-custom-tool-render": {
+      version: 2,
+      popupCloseEvents: "questionnaire:waiting",
+      diff: { layout: "split" },
+    },
+  });
+  assert.equal(
+    loaded.error,
+    "pi-custom-tool-render.popupCloseEvents: expected an array of event names",
+  );
+  assert.deepEqual(loaded.config.popupCloseEvents, []);
+  assert.equal(loaded.config.diffViewMode, "split");
+});

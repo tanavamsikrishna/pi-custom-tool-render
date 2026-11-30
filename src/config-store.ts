@@ -1,6 +1,6 @@
 /**
  * Loads the pi-custom-tool-render settings object from pi.getSettings().
- * Reads diff only. Other keys are ignored so older settings still load.
+ * Reads diff and popupCloseEvents. Other keys are ignored so older settings still load.
  * Does not read or write a config file.
  */
 import { toRecord } from "./tool-metadata.js";
@@ -46,6 +46,28 @@ function enumValue<T extends string>(
 
 function toBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
+}
+
+function readPopupCloseEvents(source: Record<string, unknown>): {
+  events: string[];
+  error?: string;
+} {
+  if (!("popupCloseEvents" in source)) return { events: [] };
+  const value = source.popupCloseEvents;
+  if (!Array.isArray(value)) {
+    return {
+      events: [],
+      error: `${PI_CUSTOM_TOOL_RENDER_SETTINGS_KEY}.popupCloseEvents: expected an array of event names`,
+    };
+  }
+  const events: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || item.length === 0 || events.includes(item)) {
+      continue;
+    }
+    events.push(item);
+  }
+  return { events };
 }
 
 function readDiff(
@@ -125,10 +147,13 @@ export function loadToolDisplayConfigFromSettings(
     };
   }
   const source = toRecord(section);
+  const popupCloseEvents = readPopupCloseEvents(source);
   return {
     config: {
       ...DEFAULT_TOOL_DISPLAY_CONFIG,
       ...readDiff(source),
+      popupCloseEvents: popupCloseEvents.events,
     },
+    ...(popupCloseEvents.error ? { error: popupCloseEvents.error } : {}),
   };
 }

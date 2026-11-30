@@ -1,6 +1,7 @@
 /**
  * Centered TUI overlay for one tool call's args and result.
  * openDetailViewer(ctx, request, config) no-ops outside TUI.
+ * Events from popupCloseEvents dismiss an open overlay so the next prompt can take the screen.
  * Ctrl-C or Q closes; Esc is swallowed. Tab switches tabs; arrows scroll.
  * Not the aggregate ledger.
  */
@@ -540,6 +541,64 @@ export class DetailViewer implements Component {
   }
 }
 
+let dismissOpenDetailViewer: (() => void) | undefined;
+
+/** Dismiss the open detail overlay. No-op when none is open. */
+export function hideOpenDetailViewer(): void {
+  dismissOpenDetailViewer?.();
+}
+
+/** Drop the dismiss callback without closing. Used when the session UI is already gone. */
+export function clearOpenDetailViewer(): void {
+  dismissOpenDetailViewer = undefined;
+}
+
+type PopupCloseEvents = {
+  events: {
+    on(channel: string, handler: (data: unknown) => void): () => void;
+  };
+};
+
+let boundPopupClosePi: PopupCloseEvents | undefined;
+let boundPopupCloseEvents: readonly string[] = [];
+let popupCloseUnsubscribers: Array<() => void> = [];
+
+function sameEvents(left: readonly string[], right: readonly string[]): boolean {
+  return (
+    left.length === right.length && left.every((event, index) => event === right[index])
+  );
+}
+
+/** Listen for the settings list. Rebinding an unchanged list keeps the current listeners. */
+export function bindPopupCloseEvents(
+  pi: PopupCloseEvents,
+  events: readonly string[],
+): void {
+  if (
+    boundPopupClosePi === pi &&
+    sameEvents(boundPopupCloseEvents, events) &&
+    popupCloseUnsubscribers.length === events.length
+  ) {
+    return;
+  }
+  clearPopupCloseEvents();
+  boundPopupClosePi = pi;
+  boundPopupCloseEvents = events;
+  popupCloseUnsubscribers = events.map((channel) =>
+    pi.events.on(channel, () => {
+      hideOpenDetailViewer();
+    }),
+  );
+}
+
+/** Drop popup-close listeners without closing an open overlay. */
+export function clearPopupCloseEvents(): void {
+  for (const unsubscribe of popupCloseUnsubscribers) unsubscribe();
+  popupCloseUnsubscribers = [];
+  boundPopupClosePi = undefined;
+  boundPopupCloseEvents = [];
+}
+
 export async function openDetailViewer(
   ctx: ExtensionContext,
   request: DetailRequest,
@@ -554,23 +613,38 @@ export async function openDetailViewer(
           matchesKey(data, "escape") ? { consume: true } : undefined,
         )
       : undefined;
+  let close: (() => void) | undefined;
   try {
     await ctx.ui.custom<void>(
-      (tui, theme, _keybindings, done) =>
-        new DetailViewer(model, {
+      (tui, theme, _keybindings, done) => {
+        let closed = false;
+        close = () => {
+          if (closed) return;
+          closed = true;
+          if (dismissOpenDetailViewer === close) {
+            dismissOpenDetailViewer = undefined;
+          }
+          done(undefined);
+        };
+        dismissOpenDetailViewer = close;
+        return new DetailViewer(model, {
           getHeight: () =>
             Math.max(1, Math.min(48, Math.floor(tui.terminal.rows * 0.9))),
           theme,
           diffConfig: config,
-          onClose: () => done(undefined),
+          onClose: close,
           onRender: () => tui.requestRender(),
-        }),
+        });
+      },
       {
         overlay: true,
         overlayOptions: { anchor: "center", width: "95%", maxHeight: "100%" },
       },
     );
   } finally {
+    if (close && dismissOpenDetailViewer === close) {
+      dismissOpenDetailViewer = undefined;
+    }
     stopSwallowingEscape?.();
   }
 }

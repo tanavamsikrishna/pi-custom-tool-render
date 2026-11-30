@@ -5,6 +5,7 @@
  * Settings are the pi-custom-tool-render key from pi.getSettings().
  * There is no /tools command and no aggregate Run ledger.
  * Session events bind the tool-call detail overlay.
+ * popupCloseEvents in settings dismiss that overlay.
  */
 import type {
   ExtensionAPI,
@@ -13,6 +14,12 @@ import type {
 import { loadToolDisplayConfigFromSettings } from "./config-store.js";
 import { registerToolRenderers } from "./custom-tool-resolver.js";
 import { bindDetailOpener, clearDetailClickState } from "./detail-click.js";
+import {
+  bindPopupCloseEvents,
+  clearOpenDetailViewer,
+  clearPopupCloseEvents,
+  hideOpenDetailViewer,
+} from "./detail-viewer.js";
 import { disposeAll, registerCleanup, resetDisposed } from "./disposable.js";
 import registerNativeUserMessageBox from "./user-message-box-native.js";
 import type { ToolDisplayConfig } from "./types.js";
@@ -39,8 +46,13 @@ export default function toolDisplayExtension(pi: ExtensionAPI): void {
   resetDisposed();
   registerCleanup(clearDetailClickState);
 
+  registerCleanup(clearPopupCloseEvents);
+  registerCleanup(clearOpenDetailViewer);
+
   pi.on("session_shutdown", (event: { reason: string }) => {
     clearDetailClickState();
+    hideOpenDetailViewer();
+    clearPopupCloseEvents();
     if (event.reason === "reload") {
       disposeAll();
     }
@@ -59,6 +71,7 @@ export default function toolDisplayExtension(pi: ExtensionAPI): void {
       settingsReady = true;
       pendingLoadError = loaded.error;
       pendingLoadNotice = loaded.notice;
+      bindPopupCloseEvents(pi, loaded.config.popupCloseEvents);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!settingsReady && message.includes(NOT_INITIALIZED)) return;
@@ -75,6 +88,7 @@ export default function toolDisplayExtension(pi: ExtensionAPI): void {
   registerNativeUserMessageBox(pi);
 
   const bindOverlay = (ctx: ExtensionContext): void => {
+    refreshFromSettings();
     bindDetailOpener(ctx, getEffectiveConfig);
   };
 

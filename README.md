@@ -1,6 +1,6 @@
 # pi-custom-tool-render
 
-Individual tool rendering for Pi, forked from `@zhcsyncer/pi-tool-display-intent` 0.10.1. This package draws every tool row. `edit` and `write` results are diffs. Every other result is hidden. User messages are a blue rule on a faint wash, with one blank line above and below. There is no aggregate Run ledger and no `/tools` command. A plain click on a row opens the detail overlay. `Ctrl+O` still expands or collapses that row inline.
+Individual tool rendering for Pi, forked from `@zhcsyncer/pi-tool-display-intent` 0.10.1. This package draws every tool row. `edit` and `write` results are diffs. Every other result is hidden. User messages are a blue rule on a faint wash, with one blank line above and below. There is no aggregate Run ledger and no `/tools` command. A plain click on a row opens the detail overlay. `Ctrl+O` still expands or collapses that row inline. The overlay closes when any event in `popupCloseEvents` is emitted, so that prompt is not covered and Escape still cancels it.
 
 Do not load this package together with `npm:@zhcsyncer/pi-tool-display-intent`.
 
@@ -17,6 +17,7 @@ Every name uses the same call line: `name (args)`. `edit` and `write` then show 
 ```json
 {
   "version": 2,
+  "popupCloseEvents": ["questionnaire:waiting"],
   "diff": { "layout": "auto" }
 }
 ```
