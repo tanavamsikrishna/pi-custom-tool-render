@@ -162,17 +162,61 @@ test("Markdown files render as Markdown while Raw still shows their source", () 
   assert.match(component.render(90).map(clean).join("\n"), /# Readme/);
 });
 
-test("Args YAML shows a multiline command without shell field highlighting", () => {
+test("bash and codemode Args highlight source and keep other keys as YAML above it", () => {
   initTheme("dark", false);
   const command = 'for file in *.ts; do\n  echo "$file"\ndone';
-  const model = buildDetailModel(tool({ command }));
-  assert.equal(model.tabs[1].presentation, "yaml");
-  assert.equal(model.tabs[1].fields, undefined);
-  assert.match(model.tabs[1].text, /for file in \*\.ts; do/);
-  assert.match(model.tabs[1].text, /echo "\$file"/);
+  const bash = new DetailViewer(
+    buildDetailModel(tool({ command, timeout: 5 })),
+    {
+      getHeight: () => 24,
+      onClose() {},
+      onRender() {},
+      theme: {
+        fg: (_color, value) => `\x1b[32m${value}\x1b[0m`,
+        bold: (value) => value,
+      },
+    },
+  );
+  bash.render(90);
+  bash.handleInput("\t");
+  const view = bash.render(90).join("\n");
+  const cleaned = clean(view);
+  assert.match(cleaned, /timeout: 5/);
+  assert.ok(cleaned.indexOf("timeout: 5") < cleaned.indexOf("for file in"));
+  assert.match(cleaned, /echo "\$file"/);
+  assert.doesNotMatch(cleaned, /command:/);
   const highlighted = colorDetailCode(command, "bash");
   assert.equal(clean(highlighted), command);
   assert.match(highlighted, /\x1b\[/);
+  assert.ok(view.includes(highlighted.split("\n")[0]!));
+  bash.handleInput("r");
+  const raw = bash.render(90).join("\n");
+  const rawClean = clean(raw);
+  assert.match(rawClean, /"command":/);
+  assert.match(rawClean, /"timeout": 5/);
+  assert.equal(raw.includes(highlighted.split("\n")[0]!), false);
+
+  const code = "const value: number = 1;";
+  const codemode = new DetailViewer(
+    buildDetailModel({
+      ...tool({ code, label: "probe" }),
+      toolName: "codemode",
+      target: "Codemode",
+    }),
+    {
+      getHeight: () => 24,
+      onClose() {},
+      onRender() {},
+    },
+  );
+  codemode.render(90);
+  codemode.handleInput("\t");
+  const codeView = codemode.render(90).join("\n");
+  assert.match(clean(codeView), /label: probe/);
+  assert.ok(clean(codeView).indexOf("label: probe") < clean(codeView).indexOf("const value"));
+  assert.ok(codeView.includes(colorDetailCode(code, "typescript")));
+  codemode.handleInput("r");
+  assert.match(codemode.render(90).map(clean).join("\n"), /"code":/);
 });
 
 test("field layouts preserve multiline and nested values within narrow terminal bounds", () => {
@@ -232,8 +276,8 @@ test("resizing a middle Args page retains the same field rather than its old scr
 });
 
 test("YAML coloring never changes Args source and colors structure", () => {
-  const source = buildDetailModel(
-    tool({
+  const source = buildDetailModel({
+    ...tool({
       command: "first\n  second",
       count: -2.5,
       enabled: true,
@@ -243,7 +287,8 @@ test("YAML coloring never changes Args source and colors structure", () => {
       amp: "&anchor",
       blank: "hello\n\n",
     }),
-  ).tabs[1].text;
+    toolName: "custom_tool",
+  }).tabs[1].text;
   const theme = {
     fg: (color: string, value: string) => {
       const code =
@@ -310,6 +355,8 @@ test("Args YAML stays within narrow bounds and Raw remains JSON", () => {
   const view = component.render(70).map(clean).join("\n");
   assert.match(view, /names:/);
   assert.match(view, /enabled: true/);
+  assert.match(view, /first/);
+  assert.doesNotMatch(view, /command: \|/);
   assert.doesNotMatch(view, /"names"/);
   component.handleInput("r");
   assert.match(component.render(70).map(clean).join("\n"), /"command":/);

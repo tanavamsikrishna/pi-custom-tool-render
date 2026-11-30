@@ -1,9 +1,11 @@
 /**
  * Read-only Args / Result / metadata snapshot for the tool-call detail overlay.
- * Sanitizes and truncates tool args and results. A complete Args view is one
- * YAML document of that snapshot; rawText stays JSON. Does not draw or open a UI.
+ * Sanitizes and truncates tool args and results. Does not draw or open a UI.
+ * Registered displays may replace the Result tab and supply another Args display.
+ * The built-in Args display renders YAML.
  */
-import { parse, stringify } from "yaml";
+import { toolResultDisplay } from "./tool-result-display.js";
+import { yamlArgsDisplay } from "./yaml-args-display.js";
 
 export type DetailRequest = {
   kind: "tool";
@@ -46,6 +48,9 @@ export interface DetailTab {
 }
 export interface DetailModel {
   title: string;
+  /** Raw tool name for result-display lookup. Not the chromed title. */
+  toolName: string;
+  request: DetailRequest;
   status?: string;
   timing?: string;
   failed: boolean;
@@ -138,7 +143,7 @@ export function sanitizeDetailText(text: string, keepSgr = true): string {
 }
 
 // Never invoke tool-owned getters or toJSON methods while inspecting a snapshot.
-function field(value: unknown, key: string): unknown {
+export function field(value: unknown, key: string): unknown {
   if (value === null || typeof value !== "object") return undefined;
   try {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -206,7 +211,7 @@ function binaryBytes(value: object): number | undefined {
   return undefined;
 }
 
-function formatJsonReport(
+export function formatJsonReport(
   value: unknown,
   sanitizeStringControls = true,
   maxCharacters: number = DETAIL_LIMITS.characters,
@@ -357,7 +362,7 @@ export function formatDetailJson(
   return formatJsonReport(value, sanitizeStringControls, maxCharacters).text;
 }
 
-function boundedText(
+export function boundedText(
   text: string,
   keepSgr = true,
   maxCharacters: number = DETAIL_LIMITS.characters,
@@ -437,115 +442,6 @@ function attachment(block: unknown): FormattingReport {
   return {
     ...report,
     text: `[Attachment; non-text payload not displayed]\n${report.text}`,
-  };
-}
-
-interface DiffReport {
-  display: FormattingReport & { diff: NonNullable<DetailTab["diff"]> };
-  raw: FormattingReport;
-}
-
-function diffPath(args: unknown): string | undefined {
-  const path = field(args, "path") ?? field(args, "file_path");
-  return typeof path === "string"
-    ? sanitizeDetailText(path.slice(0, 4096), false)
-    : undefined;
-}
-
-function editDiff(
-  request: Extract<DetailRequest, { kind: "tool" }>,
-  details: unknown,
-): DiffReport | undefined {
-  if (request.toolName !== "edit") return undefined;
-  const payload = field(details, "diff");
-  if (typeof payload !== "string") return undefined;
-  if (
-    !sanitizeDetailText(
-      payload.slice(0, DETAIL_LIMITS.characters),
-      false,
-    ).trim()
-  )
-    return undefined;
-  const report = boundedText(payload, false);
-  return {
-    display: {
-      ...report,
-      diff: { filePath: diffPath(request.args), source: "edit" },
-    },
-    raw: report,
-  };
-}
-
-function writeDiff(
-  request: Extract<DetailRequest, { kind: "tool" }>,
-  status: string | undefined,
-): DiffReport | undefined {
-  if (
-    request.toolName !== "write" ||
-    request.result == null ||
-    field(request.result, "isPartial") === true
-  )
-    return undefined;
-  if (status !== undefined && !/^(?:success|completed|done)$/i.test(status))
-    return undefined;
-  const content = field(request.args, "content");
-  if (typeof content !== "string") return undefined;
-
-  // This is the supplied written content, never an inferred overwrite delta or a filesystem read.
-  const raw = boundedText(content, false);
-  const clean = sanitizeDetailText(
-    content.slice(0, DETAIL_LIMITS.characters),
-    false,
-  );
-  const lines = clean === "" ? [] : clean.split("\n", DETAIL_LIMITS.lines + 1);
-  if (clean.endsWith("\n") && lines[lines.length - 1] === "") lines.pop();
-  const header = "--- /dev/null\n+++ written-content";
-  const noNewline = "\\ No newline at end of file";
-  // Reserve headers, the newline diagnostic and the safety marker before accepting additions.
-  let remaining =
-    DETAIL_LIMITS.characters -
-    `${header}\n@@ -0,0 +1,${DETAIL_LIMITS.lines} @@\n${noNewline}\n${DETAIL_TRUNCATION}`
-      .length;
-  let truncated = content.length > DETAIL_LIMITS.characters;
-  const additions: string[] = [];
-  for (const line of lines) {
-    // Explicit canonical line numbers prevent source such as `123 text` or
-    // `++i` from being guessed as diff metadata by the multi-format parser.
-    const prefix = `+${additions.length + 1}|`;
-    if (
-      additions.length >= DETAIL_LIMITS.lines - 5 ||
-      remaining < prefix.length + 1
-    ) {
-      truncated = true;
-      break;
-    }
-    const kept = line.slice(
-      0,
-      Math.min(
-        DETAIL_LIMITS.lineCharacters - prefix.length,
-        remaining - prefix.length - 1,
-      ),
-    );
-    if (kept.length < line.length) truncated = true;
-    additions.push(prefix + kept);
-    remaining -= prefix.length + kept.length + 1;
-  }
-  const text = [
-    header,
-    `@@ -0,0 +${additions.length ? `1,${additions.length}` : "0,0"} @@`,
-    ...additions,
-  ];
-  if (!truncated && additions.length && !clean.endsWith("\n"))
-    text.push(noNewline);
-  if (truncated) text.push(DETAIL_TRUNCATION);
-  return {
-    display: {
-      text: text.join("\n"),
-      masked: false,
-      truncated,
-      diff: { filePath: diffPath(request.args), source: "write" },
-    },
-    raw,
   };
 }
 
@@ -706,6 +602,13 @@ function looksLikeMarkdown(text: string): boolean {
   );
 }
 
+export function diffPath(args: unknown): string | undefined {
+  const path = field(args, "path") ?? field(args, "file_path");
+  return typeof path === "string"
+    ? sanitizeDetailText(path.slice(0, 4096), false)
+    : undefined;
+}
+
 function resultTab(
   report: FormattingReport,
   request: Extract<DetailRequest, { kind: "tool" }>,
@@ -745,82 +648,6 @@ function resultTab(
   return tab;
 }
 
-const ARGS_YAML = {
-  schema: "core",
-  version: "1.2",
-  aliasDuplicateObjects: false,
-  directives: false,
-  lineWidth: 0,
-  minContentWidth: 0,
-  blockQuote: "literal",
-  trueStr: "true",
-  falseStr: "false",
-  nullStr: "null",
-  doubleQuotedAsJSON: true,
-} as const;
-
-/** YAML for one already-parsed snapshot. Undefined means the caller must keep JSON. */
-function encodeArgsYaml(value: unknown): string | undefined {
-  try {
-    const encoded = stringify(value, ARGS_YAML);
-    if (
-      typeof encoded !== "string" ||
-      encoded.length === 0 ||
-      encoded.startsWith("---") ||
-      encoded.startsWith("%")
-    )
-      return undefined;
-    const stripped = encoded.endsWith("\n") ? encoded.slice(0, -1) : encoded;
-    if (stripped === encoded) return encoded;
-    try {
-      // Keep a trailing newline when it is block content, not a document terminator.
-      if (
-        JSON.stringify(parse(stripped, { schema: "core", version: "1.2" })) ===
-        JSON.stringify(value)
-      )
-        return stripped;
-    } catch {
-      /* The terminator is content. */
-    }
-    return encoded;
-  } catch {
-    return undefined;
-  }
-}
-
-function argsTab(args: unknown): DetailTab {
-  // JSON encodes a multiline command into one long string line. Keep the
-  // relaxed line cap so that artifact can still be parsed and re-emitted
-  // as one YAML document. Never walk tool-owned args a second time.
-  const encoded = formatJsonReport(args);
-  const bounded = boundedText(
-    encoded.text,
-    true,
-    DETAIL_LIMITS.characters,
-    DETAIL_LIMITS.lines,
-    DETAIL_LIMITS.characters,
-  );
-  const report = {
-    ...bounded,
-    truncated: encoded.truncated || bounded.truncated,
-  };
-  const tab: DetailTab = {
-    id: "args",
-    label: "Args",
-    ...report,
-    rawText: report.text,
-    presentation: "json",
-  };
-  if (report.truncated) return tab;
-  try {
-    const yaml = encodeArgsYaml(JSON.parse(report.text));
-    if (yaml === undefined || boundedText(yaml, false).truncated) return tab;
-    return { ...tab, text: yaml, presentation: "yaml", masked: false };
-  } catch {
-    return tab;
-  }
-}
-
 function chrome(value: string): string {
   return sanitizeDetailText(value.slice(0, 160), false).replace(/\s+/g, " ");
 }
@@ -834,9 +661,8 @@ export function buildDetailModel(request: DetailRequest): DetailModel {
   const failed =
     field(request.result, "isError") === true ||
     /\b(?:error|failed|failure)\b/i.test(status ?? "");
-  const diff = !failed
-    ? (editDiff(request, details) ?? writeDiff(request, status))
-    : undefined;
+  const display = toolResultDisplay(request.toolName);
+  const diff = !failed ? display?.detailDiff?.(request, status) : undefined;
   const result = resultReport(request, hasDetails, !!diff, metadata);
   let primary = resultTab(result, request);
   if (diff) {
@@ -877,7 +703,11 @@ export function buildDetailModel(request: DetailRequest): DetailModel {
       truncated: diff.display.truncated || raw.truncated,
     };
   }
-  const tabs = [primary, argsTab(request.args)];
+  const renderedArgs = (display?.args ?? yamlArgsDisplay).render(request);
+  const tabs = [
+    primary,
+    { ...renderedArgs, id: "args" as const, label: "Args" },
+  ];
   if (metadata)
     tabs.push({
       id: "details",
@@ -889,6 +719,8 @@ export function buildDetailModel(request: DetailRequest): DetailModel {
     });
   return {
     title: chrome(request.target ?? request.toolName),
+    toolName: request.toolName,
+    request,
     status: status ?? (failed ? "failed" : undefined),
     timing: request.timing === undefined ? undefined : chrome(request.timing),
     failed,

@@ -33,6 +33,7 @@ import {
   wrapDetailLine,
 } from "./detail-content.js";
 import type { ToolDisplayConfig } from "./types.js";
+import { toolResultDisplay } from "./tool-result-display.js";
 
 export type { DetailRequest } from "./detail-viewer-model.js";
 export { buildDetailModel } from "./detail-viewer-model.js";
@@ -112,7 +113,20 @@ export class DetailViewer implements Component {
     let page = this.pages.get(key);
     if (!page) {
       let renderer: Pick<Component, "render"> | undefined;
-      if (!raw) {
+      if (!raw && (tab.id === "result" || tab.id === "args")) {
+        const display = toolResultDisplay(this.model.toolName);
+        const input = {
+          request: this.model.request,
+          tab,
+          theme: this.options.theme,
+          config: this.options.diffConfig,
+        };
+        renderer =
+          tab.id === "result"
+            ? display?.renderDetail?.(input)
+            : display?.args?.renderPage?.(input);
+      }
+      if (!renderer && !raw) {
         if (tab.diff)
           renderer = createDetailDiffRenderer(
             tab.text,

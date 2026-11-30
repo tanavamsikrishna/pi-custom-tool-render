@@ -269,50 +269,85 @@ test("Args exposes one YAML document for scalars, multiline strings, and nested 
   assert.equal(page.truncated, false);
 });
 
-test("Args YAML keeps a sanitized command and does not assign a shell language", () => {
+test("bash Args highlights a sanitized command and keeps other keys as YAML", () => {
   const command =
     "TOKEN=synthetic-visible\x1b]52;c;hidden\x07 printf '%s' \"$(whoami)\"\n# shell source";
-  const page = argsPage(
-    {
-      command,
-      description: "ordinary string",
-      nested: { command: "not a shell field" },
-    },
-    "bash",
-  );
+  const other = {
+    description: "ordinary string",
+    nested: { command: "not a shell field" },
+  };
+  const page = argsPage({ command, ...other }, "bash");
   const snapshot = JSON.parse(page.rawText);
-  assert.equal(page.presentation, "yaml");
+  const source = snapshot.command as string;
+  assert.equal(page.presentation, "text");
   assert.equal(page.fields, undefined);
-  assert.equal(snapshot.command, sanitizeDetailText(command, false));
-  assert.equal(parse(page.text).command, snapshot.command);
+  assert.equal(source, sanitizeDetailText(command, false));
+  assert.ok(page.text.endsWith(`\n\n${source}`));
+  assert.deepEqual(parse(page.text.slice(0, -source.length - 2)), other);
   assert.match(page.text, /TOKEN=synthetic-visible/);
   assert.doesNotMatch(page.text, /\\n# shell source/);
   assert.equal(page.masked, false);
-  for (const toolName of ["custom_tool", "read", "write", "bash"]) {
-    const other = argsPage({ command }, toolName);
-    assert.equal(other.presentation, "yaml");
-    assert.equal(other.fields, undefined);
+  assert.equal(page.truncated, false);
+  const commandOnly = argsPage({ command }, "bash");
+  assert.equal(commandOnly.presentation, "text");
+  assert.equal(commandOnly.text, source);
+  assert.equal(JSON.parse(commandOnly.rawText).command, source);
+  for (const toolName of ["custom_tool", "read", "write", "codemode"]) {
+    const yaml = argsPage({ command }, toolName);
+    assert.equal(yaml.presentation, "yaml", toolName);
+    assert.equal(yaml.fields, undefined, toolName);
   }
   for (const command of [null, false, 123, { value: "echo test" }, ["echo"]]) {
-    const other = argsPage({ command }, "bash");
-    assert.equal(other.fields, undefined);
-    assert.deepEqual(parse(other.text), { command });
+    const fallback = argsPage({ command }, "bash");
+    assert.equal(fallback.presentation, "yaml");
+    assert.equal(fallback.fields, undefined);
+    assert.deepEqual(parse(fallback.text), { command });
   }
+  let calls = 0;
+  const forbidden = () => {
+    calls++;
+    throw new Error("must not execute");
+  };
+  const live = { command: "echo ok" };
+  Object.defineProperty(live, "secret", { enumerable: true, get: forbidden });
+  const guarded = argsPage(live, "bash");
+  assert.equal(calls, 0);
+  assert.match(guarded.text, /secret:/);
+  assert.ok(guarded.text.endsWith("\n\necho ok"));
 });
 
-test("a large multiline Bash command is a YAML block instead of a clipped JSON string", () => {
+test("codemode Args highlights code and keeps other keys as YAML", () => {
+  const code = "const value: number = 1;\ntext(value)";
+  const page = argsPage({ code, label: "probe" }, "codemode");
+  assert.equal(page.presentation, "text");
+  assert.equal(page.fields, undefined);
+  assert.ok(page.text.endsWith(`\n\n${code}`));
+  assert.deepEqual(parse(page.text.slice(0, -code.length - 2)), { label: "probe" });
+  assert.equal(JSON.parse(page.rawText).code, code);
+  assert.equal(page.masked, false);
+  assert.equal(page.truncated, false);
+  for (const args of [{ label: "probe" }, { code: 1 }, { code: null }]) {
+    const fallback = argsPage(args, "codemode");
+    assert.equal(fallback.presentation, "yaml");
+    assert.deepEqual(parse(fallback.text), args);
+  }
+  assert.equal(argsPage({ code }, "bash").presentation, "yaml");
+});
+
+test("a large multiline Bash command stays source text instead of a clipped JSON string", () => {
   const command = Array.from(
     { length: 400 },
     (_, index) => `echo "line ${index}" # shell command`,
   ).join("\n");
   assert.ok(command.length > DETAIL_LIMITS.lineCharacters);
   const page = argsPage({ command, timeout: 60 }, "bash");
-  assert.equal(page.presentation, "yaml");
+  assert.equal(page.presentation, "text");
   assert.equal(page.fields, undefined);
+  assert.ok(page.text.endsWith(`\n\n${command}`));
+  assert.equal(parse(page.text.slice(0, -command.length - 2)).timeout, 60);
   assert.match(page.text, /echo "line 0" # shell command/);
   assert.match(page.text, /echo "line 399" # shell command/);
   assert.doesNotMatch(page.text, /\\n/);
-  assert.equal(parse(page.text).command, command);
   assert.equal(JSON.parse(page.rawText).command, command);
   assert.equal(page.truncated, false);
 });

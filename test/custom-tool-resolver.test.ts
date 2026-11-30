@@ -101,7 +101,7 @@ test("built-in call lines use the tool preview", () => {
 });
 
 test("non-diff tools hide the result body", () => {
-  for (const toolName of ["read", "bash", "memory_search", "mcp"]) {
+  for (const toolName of ["read", "bash", "codemode", "memory_search", "mcp"]) {
     const text = resultLine(toolName, {
       content: [{ type: "text", text: "Found 0 results" }],
       details: undefined,
