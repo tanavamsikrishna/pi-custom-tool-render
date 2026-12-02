@@ -537,6 +537,7 @@ test("built-in source and logs remain literal even with clear Markdown syntax", 
     "ls",
     "edit",
     "write",
+    "codemode",
   ]) {
     const page = buildDetailModel(native(text, toolName)).tabs[0];
     assert.equal(page.presentation, "text", toolName);

@@ -637,11 +637,18 @@ function resultTab(
       /* Native text stays native. */
     }
   }
-  // Non-Markdown files and command/search output remain literal, regardless of apparent markers.
+  // Non-Markdown files and command, search, and codemode output remain literal, regardless of apparent markers.
   if (
-    !["read", "bash", "grep", "find", "ls", "edit", "write"].includes(
-      request.toolName,
-    ) &&
+    ![
+      "read",
+      "bash",
+      "grep",
+      "find",
+      "ls",
+      "edit",
+      "write",
+      "codemode",
+    ].includes(request.toolName) &&
     looksLikeMarkdown(report.text)
   )
     tab.presentation = "markdown";
