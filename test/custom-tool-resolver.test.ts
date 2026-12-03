@@ -28,7 +28,7 @@ function rendered(
 function callLine(
   toolName: string,
   args: unknown,
-  context?: { cwd?: string },
+  context?: { cwd?: string; durationMs?: number; isPartial?: boolean },
 ): string {
   const resolved = resolveToolRenderers(toolName, () => config());
   return rendered(
@@ -76,6 +76,17 @@ test("the call line is the tool name plus an argument preview", () => {
   const text = callLine("memory_search", { query: "docs" });
   assert.match(text, /^ .*memory_search \(query=docs\)/);
   assert.equal(text.includes("—"), false);
+});
+
+test("the call line includes its own completed duration", () => {
+  assert.match(
+    callLine("memory_search", { query: "docs" }, { durationMs: 8 }).trimEnd(),
+    /\(query=docs\) \(8ms\)$/,
+  );
+  assert.doesNotMatch(
+    callLine("memory_search", { query: "docs" }, { isPartial: true, durationMs: 8 }).trimEnd(),
+    /\(8ms\)$/,
+  );
 });
 
 test("built-in call lines use the tool preview", () => {

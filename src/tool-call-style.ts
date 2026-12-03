@@ -14,6 +14,7 @@ export interface ToolCallStatusContext {
   executionStarted?: boolean;
   isError?: boolean;
   isPartial?: boolean;
+  durationMs?: number;
 }
 
 export function formatStatusMarker(
@@ -37,7 +38,14 @@ export function formatToolCall(
 ): string {
   const marker = formatStatusMarker(theme, context);
   const label = toolName;
-  return `${marker} ${theme.fg("toolTitle", theme.bold(label))} (${target})`;
+  const duration =
+    !context?.isPartial &&
+    typeof context?.durationMs === "number" &&
+    Number.isFinite(context.durationMs) &&
+    context.durationMs >= 0
+      ? ` ${theme.fg("muted", `(${Math.round(context.durationMs)}ms)`)}`
+      : "";
+  return `${marker} ${theme.fg("toolTitle", theme.bold(label))} (${target})${duration}`;
 }
 
 function isComponent(value: unknown): value is Component {
