@@ -14,6 +14,45 @@ import { formatToolCall } from "./tool-call-style.js";
 import { toolResultDisplay } from "./tool-result-display.js";
 import type { ToolDisplayConfig } from "./types.js";
 
+const METRICS_STATE_KEY = "piCustomToolRenderMetrics";
+
+interface ToolCallMetrics {
+  inputChars?: number;
+  outputChars?: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function metricsFrom(context: unknown): ToolCallMetrics | undefined {
+  if (!isRecord(context) || !isRecord(context.state)) return undefined;
+  const state = context.state;
+  if (!isRecord(state[METRICS_STATE_KEY])) {
+    state[METRICS_STATE_KEY] = {};
+  }
+  return state[METRICS_STATE_KEY] as ToolCallMetrics;
+}
+
+function jsonCharacterCount(value: unknown): number | undefined {
+  try {
+    const json = JSON.stringify(value);
+    return typeof json === "string" ? json.length : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function textResultCharacterCount(result: unknown): number {
+  if (!isRecord(result) || !Array.isArray(result.content)) return 0;
+  return result.content.reduce((count, item) => {
+    if (!isRecord(item) || item.type !== "text" || typeof item.text !== "string") {
+      return count;
+    }
+    return count + item.text.length;
+  }, 0);
+}
+
 function hiddenResult(): Text {
   return new Text("", 0, 0);
 }
@@ -33,18 +72,30 @@ export function resolveToolRenderers(
   return wrapDetailRenderers(toolName, {
     renderShell: "self",
     renderCall(args, theme, context) {
-      const line = formatToolCall(
-        toolName,
-        theme.fg(
-          "muted",
-          formatToolArgumentPreview(toolName, args, { cwd: cwdFrom(context) }),
-        ),
-        theme,
-        context,
+      const metrics = metricsFrom(context);
+      if (metrics) metrics.inputChars = jsonCharacterCount(args);
+      const target = theme.fg(
+        "muted",
+        formatToolArgumentPreview(toolName, args, { cwd: cwdFrom(context) }),
       );
-      return new Text(line, 0, 0);
+      return {
+        render(width) {
+          const contextChars =
+            metrics?.inputChars !== undefined && metrics.outputChars !== undefined
+              ? metrics.inputChars + metrics.outputChars
+              : undefined;
+          const line = formatToolCall(toolName, target, theme, {
+            ...context,
+            contextChars,
+          });
+          return new Text(line, 0, 0).render(width);
+        },
+        invalidate() {},
+      };
     },
     renderResult(result, options, theme, context) {
+      const metrics = metricsFrom(context);
+      if (metrics) metrics.outputChars = textResultCharacterCount(result);
       return (
         toolResultDisplay(toolName)?.renderInline?.({
           result,

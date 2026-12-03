@@ -89,6 +89,22 @@ test("the call line includes its own completed duration", () => {
   );
 });
 
+test("the call line combines JSON argument and text result characters", () => {
+  const resolved = resolveToolRenderers("memory_search", () => config());
+  const args = { x: "y" };
+  const context = { args, state: {}, durationMs: 2 };
+  const call = resolved.renderCall?.(args, theme as never, context as never) as {
+    render(width: number): string[];
+  };
+  resolved.renderResult?.(
+    { content: [{ type: "text", text: "hello" }] } as never,
+    { expanded: false, isPartial: false },
+    theme as never,
+    context as never,
+  );
+  assert.match(rendered(call).trimEnd(), /\(x=y\) \(14 chars\/2ms\)$/);
+});
+
 test("built-in call lines use the tool preview", () => {
   const cwd = "/proj";
   assert.match(

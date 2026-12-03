@@ -15,6 +15,12 @@ export interface ToolCallStatusContext {
   isError?: boolean;
   isPartial?: boolean;
   durationMs?: number;
+  contextChars?: number;
+}
+
+function formatCharCount(count: number): string {
+  if (count < 1000) return String(count);
+  return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}K`;
 }
 
 export function formatStatusMarker(
@@ -38,14 +44,24 @@ export function formatToolCall(
 ): string {
   const marker = formatStatusMarker(theme, context);
   const label = toolName;
-  const duration =
-    !context?.isPartial &&
-    typeof context?.durationMs === "number" &&
-    Number.isFinite(context.durationMs) &&
-    context.durationMs >= 0
-      ? ` ${theme.fg("muted", `(${Math.round(context.durationMs)}ms)`)}`
-      : "";
-  return `${marker} ${theme.fg("toolTitle", theme.bold(label))} (${target})${duration}`;
+  const durationMs = context?.durationMs;
+  const durationAvailable =
+    typeof durationMs === "number" &&
+    Number.isFinite(durationMs) &&
+    durationMs >= 0;
+  const duration = durationAvailable ? `${Math.round(durationMs)}ms` : undefined;
+  const contextChars = context?.contextChars;
+  const countAvailable =
+    typeof contextChars === "number" &&
+    Number.isFinite(contextChars) &&
+    contextChars >= 0;
+  const metrics =
+    !context?.isPartial && duration && countAvailable
+      ? ` ${theme.fg("muted", `(${formatCharCount(contextChars)} chars/${duration})`)}`
+      : !context?.isPartial && duration
+        ? ` ${theme.fg("muted", `(${duration})`)}`
+        : "";
+  return `${marker} ${theme.fg("toolTitle", theme.bold(label))} (${target})${metrics}`;
 }
 
 function isComponent(value: unknown): value is Component {

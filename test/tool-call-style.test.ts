@@ -8,10 +8,13 @@ const theme = {
   bold: (text: string) => text,
 };
 
-test("formats a final tool duration at the end of the call line", () => {
+test("formats combined character count and duration at the end of the call line", () => {
   assert.equal(
-    formatToolCall("bash", "echo hello", theme, { durationMs: 2.4 }),
-    "● bash (echo hello) (2ms)",
+    formatToolCall("bash", "echo hello", theme, {
+      durationMs: 2.4,
+      contextChars: 1200,
+    }),
+    "● bash (echo hello) (1.2K chars/2ms)",
   );
 });
 
