@@ -11,6 +11,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { formatToolArgumentPreview } from "./tool-argument-preview.js";
 import { wrapDetailRenderers } from "./detail-click.js";
 import { formatToolCall } from "./tool-call-style.js";
+import { formatTodoUpsertTarget } from "./todo-upsert-call.js";
 import { toolResultDisplay } from "./tool-result-display.js";
 import type { ToolDisplayConfig } from "./types.js";
 
@@ -74,10 +75,15 @@ export function resolveToolRenderers(
     renderCall(args, theme, context) {
       const metrics = metricsFrom(context);
       if (metrics) metrics.inputChars = jsonCharacterCount(args);
-      const target = theme.fg(
-        "muted",
-        formatToolArgumentPreview(toolName, args, { cwd: cwdFrom(context) }),
-      );
+      const preview = formatToolArgumentPreview(toolName, args, {
+        cwd: cwdFrom(context),
+      });
+      const target =
+        toolName === "todo_upsert"
+          ? formatTodoUpsertTarget(args, theme)
+          : preview.length > 0
+            ? theme.fg("muted", preview)
+            : "";
       return {
         render(width) {
           const contextChars =

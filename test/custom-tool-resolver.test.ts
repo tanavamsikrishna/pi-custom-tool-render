@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveToolRenderers } from "../src/custom-tool-resolver.ts";
+import { registerToolArgumentPreview } from "../src/tool-argument-preview.ts";
 import {
   DEFAULT_TOOL_DISPLAY_CONFIG,
   type ToolDisplayConfig,
@@ -92,17 +93,17 @@ test("the call line includes its own completed duration", () => {
 test("the call line combines JSON argument and text result characters", () => {
   const resolved = resolveToolRenderers("memory_search", () => config());
   const args = { x: "y" };
-  const context = { args, state: {}, durationMs: 2 };
+  const context = { args, state: {}, durationMs: 5 };
   const call = resolved.renderCall?.(args, theme as never, context as never) as {
     render(width: number): string[];
   };
   resolved.renderResult?.(
-    { content: [{ type: "text", text: "hello" }] } as never,
+    { content: [{ type: "text", text: "h".repeat(491) }] } as never,
     { expanded: false, isPartial: false },
     theme as never,
     context as never,
   );
-  assert.match(rendered(call).trimEnd(), /\(x=y\) \(14 chars\/2ms\)$/);
+  assert.match(rendered(call).trimEnd(), /\(x=y\) \(500 chars\/5ms\)$/);
 });
 
 test("built-in call lines use the tool preview", () => {
@@ -125,6 +126,20 @@ test("built-in call lines use the tool preview", () => {
   );
   assert.match(search, /web_search \(how does pi render tools\)/);
   assert.equal(search.includes("query="), false);
+});
+
+test("an empty call-line preview is shown empty", () => {
+  const dispose = registerToolArgumentPreview("memory_search", {
+    format: () => "",
+  });
+  try {
+    const text = callLine("memory_search", { query: "docs" }).trimEnd();
+    assert.match(text, /memory_search$/);
+    assert.equal(text.includes("("), false);
+    assert.equal(text.includes("query"), false);
+  } finally {
+    dispose();
+  }
 });
 
 test("non-diff tools hide the result body", () => {

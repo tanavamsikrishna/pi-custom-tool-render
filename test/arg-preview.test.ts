@@ -171,6 +171,29 @@ test("web_search shows only the sanitized query value", () => {
   assert.equal(preview("mcp__x__web_search", { query: "docs" }), "query=docs");
 });
 
+test("a preview that returns an empty string does not fall back", () => {
+  const dispose = registerToolArgumentPreview("bash", {
+    format: () => "",
+  });
+  try {
+    assert.equal(preview("bash", { command: "ls", timeout: 5 }), "");
+  } finally {
+    dispose();
+  }
+  assert.equal(preview("bash", { command: "ls" }), "ls");
+});
+
+test("a preview that returns undefined still uses the flat preview", () => {
+  const dispose = registerToolArgumentPreview("bash", {
+    format: () => undefined,
+  });
+  try {
+    assert.equal(preview("bash", { command: "ls" }), "command=ls");
+  } finally {
+    dispose();
+  }
+});
+
 test("a registered preview replaces the builtin and can be removed", () => {
   const dispose = registerToolArgumentPreview("read", {
     format: () => "special",

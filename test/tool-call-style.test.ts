@@ -11,10 +11,49 @@ const theme = {
 test("formats combined character count and duration at the end of the call line", () => {
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 2.4,
+      durationMs: 5.4,
       contextChars: 1200,
     }),
-    "● bash (echo hello) (1.2K chars/2ms)",
+    "● bash (echo hello) (1.2K chars/5ms)",
+  );
+});
+
+test("omits empty parentheses", () => {
+  assert.equal(formatToolCall("todo_upsert", "", theme), "● todo_upsert");
+  assert.equal(
+    formatToolCall("todo_upsert", "", theme, { durationMs: 5 }),
+    "● todo_upsert (5ms)",
+  );
+});
+
+test("hides character counts under 500 and durations under 5ms", () => {
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      durationMs: 4.9,
+      contextChars: 499,
+    }),
+    "● bash (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      durationMs: 4.6,
+      contextChars: 500,
+    }),
+    "● bash (echo hello) (500 chars)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      durationMs: 5,
+      contextChars: 499,
+    }),
+    "● bash (echo hello) (5ms)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      durationMs: 5,
+      contextChars: 500,
+    }),
+    "● bash (echo hello) (500 chars/5ms)",
   );
 });
 

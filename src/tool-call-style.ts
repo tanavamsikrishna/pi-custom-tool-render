@@ -1,6 +1,7 @@
 /**
  * Tool call line and result gutter.
  * Status is a colored dot. Results sit under a box-drawing prefix.
+ * Call-line metrics omit counts under 500 characters and durations under 5ms.
  */
 import type { Component } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -18,9 +19,30 @@ export interface ToolCallStatusContext {
   contextChars?: number;
 }
 
+const MIN_SHOWN_CHARS = 500;
+const MIN_SHOWN_DURATION_MS = 5;
+
 function formatCharCount(count: number): string {
   if (count < 1000) return String(count);
   return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+}
+
+function shownCharCount(count: number | undefined): string | undefined {
+  if (typeof count !== "number" || !Number.isFinite(count) || count < MIN_SHOWN_CHARS) {
+    return undefined;
+  }
+  return `${formatCharCount(count)} chars`;
+}
+
+function shownDuration(durationMs: number | undefined): string | undefined {
+  if (
+    typeof durationMs !== "number" ||
+    !Number.isFinite(durationMs) ||
+    durationMs < MIN_SHOWN_DURATION_MS
+  ) {
+    return undefined;
+  }
+  return `${Math.round(durationMs)}ms`;
 }
 
 export function formatStatusMarker(
@@ -44,24 +66,12 @@ export function formatToolCall(
 ): string {
   const marker = formatStatusMarker(theme, context);
   const label = toolName;
-  const durationMs = context?.durationMs;
-  const durationAvailable =
-    typeof durationMs === "number" &&
-    Number.isFinite(durationMs) &&
-    durationMs >= 0;
-  const duration = durationAvailable ? `${Math.round(durationMs)}ms` : undefined;
-  const contextChars = context?.contextChars;
-  const countAvailable =
-    typeof contextChars === "number" &&
-    Number.isFinite(contextChars) &&
-    contextChars >= 0;
-  const metrics =
-    !context?.isPartial && duration && countAvailable
-      ? ` ${theme.fg("muted", `(${formatCharCount(contextChars)} chars/${duration})`)}`
-      : !context?.isPartial && duration
-        ? ` ${theme.fg("muted", `(${duration})`)}`
-        : "";
-  return `${marker} ${theme.fg("toolTitle", theme.bold(label))} (${target})${metrics}`;
+  const chars = context?.isPartial ? undefined : shownCharCount(context?.contextChars);
+  const duration = context?.isPartial ? undefined : shownDuration(context?.durationMs);
+  const metric = chars && duration ? `${chars}/${duration}` : chars ?? duration;
+  const metrics = metric ? ` ${theme.fg("muted", `(${metric})`)}` : "";
+  const enclosed = target.length > 0 ? ` (${target})` : "";
+  return `${marker} ${theme.fg("toolTitle", theme.bold(label))}${enclosed}${metrics}`;
 }
 
 function isComponent(value: unknown): value is Component {

@@ -4,7 +4,8 @@
  * preview then returns one string. edit and write only read the path, so
  * file bodies never enter the call line.
  * Built-in tools are a fixed table. registerToolArgumentPreview replaces one
- * until dispose. Unknown tools use the flat preview.
+ * until dispose. Unknown tools, and a preview that returns undefined, use the
+ * flat preview. A returned empty string is the call line and does not fall back.
  */
 import { sanitizePreviewArgs } from "./arg-sanitize.js";
 import {
@@ -151,6 +152,7 @@ export function formatToolArgumentPreview(
   const preview = overrides.get(toolName) ?? builtins[toolName];
   const sanitized = sanitizePreviewArgs(args, preview?.fields);
   const rendered = preview?.format(sanitized, location, limit);
+  if (rendered === "") return "";
   const text =
     rendered !== undefined && rendered.trim() !== ""
       ? rendered
