@@ -1,74 +1,124 @@
-/** Verifies call-row duration formatting and its omission when timing is unavailable. */
+/** Verifies shape-coded call-line markers, dim/error names, and alert-only char metrics. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatToolCall } from "../src/tool-call-style.ts";
 
 const theme = {
-  fg: (_color: string, text: string) => text,
-  bold: (text: string) => text,
+  fg: (color: string, text: string) => `[${color}]${text}[/]`,
+  style: (text: string, options: { fg?: string; dim?: boolean }) =>
+    `[${options.fg}${options.dim ? "+dim" : ""}]${text}[/]`,
 };
 
-test("formats combined character count and duration at the end of the call line", () => {
+test("marker is shape-coded: pending and partial ○, done ✓, error ✗", () => {
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme),
+    "[dim]○[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, { executionStarted: false }),
+    "[dim]○[/] [dim]bash[/] (echo hello)",
+  );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 5.4,
-      contextChars: 1200,
+      executionStarted: true,
+      isPartial: true,
     }),
-    "● bash (echo hello) (1.2K chars/5ms)",
+    "[dim]○[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, { executionStarted: true }),
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: true,
+      isError: true,
+    }),
+    "[error]✗[/] [error]bash[/] (echo hello)",
   );
 });
 
 test("omits empty parentheses", () => {
-  assert.equal(formatToolCall("todo_upsert", "", theme), "● todo_upsert");
   assert.equal(
-    formatToolCall("todo_upsert", "", theme, { durationMs: 5 }),
-    "● todo_upsert (5ms)",
+    formatToolCall("todo_upsert", "", theme),
+    "[dim]○[/] [dim]todo_upsert[/]",
+  );
+  assert.equal(
+    formatToolCall("todo_upsert", "", theme, { executionStarted: true }),
+    "[dim]✓[/] [dim]todo_upsert[/]",
   );
 });
 
-test("hides character counts under 500 and durations under 5ms", () => {
+test("shows character metrics only at or above 5000, middot-separated in dim red", () => {
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 4.9,
-      contextChars: 499,
+      executionStarted: true,
+      contextChars: 4999,
     }),
-    "● bash (echo hello)",
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 4.6,
-      contextChars: 500,
+      executionStarted: true,
+      contextChars: 5000,
     }),
-    "● bash (echo hello) (500 chars)",
+    "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 5K chars[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 5,
-      contextChars: 499,
+      executionStarted: true,
+      contextChars: 12000,
     }),
-    "● bash (echo hello) (5ms)",
-  );
-  assert.equal(
-    formatToolCall("bash", "echo hello", theme, {
-      durationMs: 5,
-      contextChars: 500,
-    }),
-    "● bash (echo hello) (500 chars/5ms)",
+    "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 12K chars[/]",
   );
 });
 
-test("omits unavailable, invalid, and partial durations", () => {
-  assert.equal(formatToolCall("bash", "echo hello", theme), "● bash (echo hello)");
+test("never shows duration, even when present in context", () => {
+  const line = formatToolCall("bash", "echo hello", theme, {
+    executionStarted: true,
+    durationMs: 9999,
+    contextChars: 12000,
+  });
+  assert.equal(line, "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 12K chars[/]");
+  assert.equal(line.includes("ms"), false);
   assert.equal(
-    formatToolCall("bash", "echo hello", theme, { durationMs: Number.NaN }),
-    "● bash (echo hello)",
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: true,
+      durationMs: 9999,
+    }),
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
+  );
+});
+
+test("omits unavailable, invalid, and partial metrics", () => {
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, { executionStarted: true }),
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
-      durationMs: 12,
+      executionStarted: true,
+      contextChars: Number.NaN,
+    }),
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: true,
       isPartial: true,
+      contextChars: 12000,
+      durationMs: 12,
     }),
-    "● bash (echo hello)",
+    "[dim]○[/] [dim]bash[/] (echo hello)",
   );
 });
 
+test("metrics append after a bare name when there are no args", () => {
+  assert.equal(
+    formatToolCall("todo_upsert", "", theme, {
+      executionStarted: true,
+      contextChars: 5000,
+    }),
+    "[dim]✓[/] [dim]todo_upsert[/] [error+dim]· 5K chars[/]",
+  );
+});

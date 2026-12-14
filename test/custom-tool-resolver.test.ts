@@ -13,7 +13,7 @@ import {
 
 const theme = {
   fg: (_color: string, text: string) => text,
-  bold: (text: string) => text,
+  style: (text: string) => text,
 };
 
 function config(overrides: Partial<ToolDisplayConfig> = {}): ToolDisplayConfig {
@@ -79,14 +79,14 @@ test("the call line is the tool name plus an argument preview", () => {
   assert.equal(text.includes("—"), false);
 });
 
-test("the call line includes its own completed duration", () => {
+test("the call line never includes duration", () => {
   assert.match(
     callLine("memory_search", { query: "docs" }, { durationMs: 8 }).trimEnd(),
-    /\(query=docs\) \(8ms\)$/,
+    /\(query=docs\)$/,
   );
   assert.doesNotMatch(
     callLine("memory_search", { query: "docs" }, { isPartial: true, durationMs: 8 }).trimEnd(),
-    /\(8ms\)$/,
+    /ms/,
   );
 });
 
@@ -98,12 +98,13 @@ test("the call line combines JSON argument and text result characters", () => {
     render(width: number): string[];
   };
   resolved.renderResult?.(
-    { content: [{ type: "text", text: "h".repeat(491) }] } as never,
+    { content: [{ type: "text", text: "h".repeat(4991) }] } as never,
     { expanded: false, isPartial: false },
     theme as never,
     context as never,
   );
-  assert.match(rendered(call).trimEnd(), /\(x=y\) \(500 chars\/5ms\)$/);
+  assert.match(rendered(call).trimEnd(), /\(x=y\) · 5K chars$/);
+  assert.doesNotMatch(rendered(call), /ms/);
 });
 
 test("built-in call lines use the tool preview", () => {

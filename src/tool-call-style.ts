@@ -1,14 +1,18 @@
 /**
  * Tool call line and result gutter.
- * Status is a colored dot. Results sit under a box-drawing prefix.
- * Call-line metrics omit counts under 500 characters and durations under 5ms.
+ * The whole call line is dim; status is shape-coded (○ pending/partial,
+ * ✓ done, ✗ error in red) and colour is used only for failure. The done
+ * tick can be premature for tools that emit no partial results — an
+ * accepted trade-off of mapping the glyph from context alone.
+ * Character metrics are alert-only (≥5000 chars, dim red); no duration
+ * is shown. Results sit under a box-drawing prefix.
  */
 import type { Component } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 export interface ToolCallStyleTheme {
   fg(color: string, text: string): string;
-  bold(text: string): string;
+  style(text: string, options: { fg?: string; dim?: boolean }): string;
 }
 
 export interface ToolCallStatusContext {
@@ -19,8 +23,7 @@ export interface ToolCallStatusContext {
   contextChars?: number;
 }
 
-const MIN_SHOWN_CHARS = 500;
-const MIN_SHOWN_DURATION_MS = 5;
+const MIN_SHOWN_CHARS = 5000;
 
 function formatCharCount(count: number): string {
   if (count < 1000) return String(count);
@@ -34,28 +37,17 @@ function shownCharCount(count: number | undefined): string | undefined {
   return `${formatCharCount(count)} chars`;
 }
 
-function shownDuration(durationMs: number | undefined): string | undefined {
-  if (
-    typeof durationMs !== "number" ||
-    !Number.isFinite(durationMs) ||
-    durationMs < MIN_SHOWN_DURATION_MS
-  ) {
-    return undefined;
-  }
-  return `${Math.round(durationMs)}ms`;
-}
-
 export function formatStatusMarker(
   theme: ToolCallStyleTheme,
   context?: ToolCallStatusContext,
 ): string {
   if (context?.isError) {
-    return theme.fg("error", "●");
+    return theme.fg("error", "✗");
   }
-  if (context?.isPartial) {
-    return theme.fg("warning", "●");
+  if (context?.isPartial || !context?.executionStarted) {
+    return theme.fg("dim", "○");
   }
-  return theme.fg("success", "●");
+  return theme.fg("dim", "✓");
 }
 
 export function formatToolCall(
@@ -67,11 +59,12 @@ export function formatToolCall(
   const marker = formatStatusMarker(theme, context);
   const label = toolName;
   const chars = context?.isPartial ? undefined : shownCharCount(context?.contextChars);
-  const duration = context?.isPartial ? undefined : shownDuration(context?.durationMs);
-  const metric = chars && duration ? `${chars}/${duration}` : chars ?? duration;
-  const metrics = metric ? ` ${theme.fg("muted", `(${metric})`)}` : "";
+  const metrics = chars
+    ? ` ${theme.style(`· ${chars}`, { fg: "error", dim: true })}`
+    : "";
   const enclosed = target.length > 0 ? ` (${target})` : "";
-  return `${marker} ${theme.fg("toolTitle", theme.bold(label))}${enclosed}${metrics}`;
+  const name = theme.fg(context?.isError ? "error" : "dim", label);
+  return `${marker} ${name}${enclosed}${metrics}`;
 }
 
 function isComponent(value: unknown): value is Component {

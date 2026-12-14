@@ -4,7 +4,7 @@
  * Purpose: show the task title, and a status glyph only when the arguments include a known status.
  * Responsibilities: clean the title, color the glyph, and leave every other argument out.
  * Constraints: does not read the tool result or invent a status. An omitted, partial, or unknown
- * status draws no glyph. Failure is the row dot, not this text.
+ * status draws no glyph. Failure is the row marker, not this text.
  */
 
 import { sanitizePreviewArgs, truncatePreview } from "./arg-sanitize.js";
@@ -45,7 +45,7 @@ function includedTitle(args: Record<string, unknown>): string | undefined {
   return typeof title === "string" && title.length > 0 ? title : undefined;
 }
 
-/** Colored glyph and muted title. Empty when the arguments include neither. */
+/** Colored glyph and dim title. Empty when the arguments include neither. */
 export function formatTodoUpsertTarget(
   args: unknown,
   theme: TodoUpsertCallTheme,
@@ -61,6 +61,6 @@ export function formatTodoUpsertTarget(
     rawTitle && titleRoom >= 1 ? truncatePreview(rawTitle, titleRoom) : undefined;
   const parts: string[] = [];
   if (glyph) parts.push(theme.fg(glyph.color, glyph.symbol));
-  if (title) parts.push(theme.fg("muted", title));
+  if (title) parts.push(theme.fg("dim", title));
   return parts.join(" ");
 }

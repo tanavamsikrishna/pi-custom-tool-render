@@ -11,12 +11,13 @@ import { CUSTOM_ARGUMENT_PREVIEW_MAX_LENGTH } from "../src/arg-preview.ts";
 
 const plain = {
   fg: (_color: string, text: string) => text,
-  bold: (text: string) => text,
+  style: (text: string) => text,
 };
 
 const painted = {
   fg: (color: string, text: string) => `[${color}]${text}[/]`,
-  bold: (text: string) => text,
+  style: (text: string, options: { fg?: string; dim?: boolean }) =>
+    `[${options.fg}${options.dim ? "+dim" : ""}]${text}[/]`,
 };
 
 function target(args: unknown, theme = plain): string {
@@ -75,24 +76,24 @@ test("a status-only call is the glyph, and an id-only call is empty", () => {
   assert.equal(target([]), "");
 });
 
-test("colors the glyph and mutes the title", () => {
+test("colors the glyph and dims the title", () => {
   assert.equal(
     target({ title: "Write tests", status: "in_progress" }, painted),
-    "[warning]▶[/] [muted]Write tests[/]",
+    "[warning]▶[/] [dim]Write tests[/]",
   );
   assert.equal(
     target({ title: "Write tests", status: "complete" }, painted),
-    "[success]✓[/] [muted]Write tests[/]",
+    "[success]✓[/] [dim]Write tests[/]",
   );
   assert.equal(
     target({ title: "Write tests", status: "pending" }, painted),
-    "[muted]○[/] [muted]Write tests[/]",
+    "[muted]○[/] [dim]Write tests[/]",
   );
   assert.equal(
     target({ title: "Write tests", status: "deleted" }, painted),
-    "[muted]✕[/] [muted]Write tests[/]",
+    "[muted]✕[/] [dim]Write tests[/]",
   );
-  assert.equal(target({ title: "Write tests" }, painted), "[muted]Write tests[/]");
+  assert.equal(target({ title: "Write tests" }, painted), "[dim]Write tests[/]");
 });
 
 test("collapses the title onto one line and truncates it after the glyph", () => {
@@ -113,6 +114,7 @@ test("the call line uses that interior and the result stays empty", () => {
     priority: 1,
   });
   assert.match(line, /todo_upsert \(▶ Write tests\)/);
+  assert.match(line, /^\s*✓ todo_upsert/);
   assert.equal(line.includes("id="), false);
   assert.equal(line.includes("status="), false);
 
@@ -121,7 +123,10 @@ test("the call line uses that interior and the result stays empty", () => {
     { isError: true },
     painted,
   );
-  assert.match(failed, /\[error\]●\[\/\].*\[success\]✓\[\/\] \[muted\]Write tests\[\/\]/);
+  assert.match(
+    failed,
+    /\[error\]✗\[\/\] \[error\]todo_upsert\[\/\] \(\[success\]✓\[\/\] \[dim\]Write tests\[\/\]\)/,
+  );
 
   const resolved = resolveToolRenderers("todo_upsert", () => DEFAULT_TOOL_DISPLAY_CONFIG);
   const result = resolved.renderResult?.(

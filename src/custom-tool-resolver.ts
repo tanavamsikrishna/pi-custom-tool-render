@@ -82,7 +82,7 @@ export function resolveToolRenderers(
         toolName === "todo_upsert"
           ? formatTodoUpsertTarget(args, theme)
           : preview.length > 0
-            ? theme.fg("muted", preview)
+            ? theme.fg("dim", preview)
             : "";
       return {
         render(width) {
