@@ -182,3 +182,97 @@ test("bash and codemode Args displays are built-ins and dispose restores them", 
     "yaml",
   );
 });
+
+function questionnaireInline(
+  result: unknown,
+  options: { expanded?: boolean; isPartial?: boolean } = {},
+  width = 60,
+): string[] {
+  const lines =
+    resolveToolRenderers("questionnaire", () => DEFAULT_TOOL_DISPLAY_CONFIG)
+      .renderResult?.(
+        result,
+        { expanded: false, isPartial: false, ...options },
+        theme as never,
+        {},
+      )
+      ?.render(width) ?? [];
+  return lines.map((line) => line.trimEnd());
+}
+
+test("questionnaire answers show under the ⎿ gutter, note included", () => {
+  const result = {
+    content: [
+      {
+        type: "text",
+        text: "Scope: user selected: 2. Full\nPriority: user wrote: ship it\n[Note]: user wrote: hi",
+      },
+    ],
+    details: { cancelled: false },
+  };
+  assert.deepEqual(questionnaireInline(result), [
+    "   ⎿ Scope: user selected: 2. Full",
+    "     Priority: user wrote: ship it",
+    "     [Note]: user wrote: hi",
+  ]);
+  // Always-all: expanding the row changes nothing.
+  assert.deepEqual(questionnaireInline(result, { expanded: true }), questionnaireInline(result));
+  // The overlay Result tab keeps the generic text.
+  const model = buildDetailModel({
+    kind: "tool",
+    toolName: "questionnaire",
+    args: {},
+    result,
+  });
+  assert.match(model.tabs[0].text, /Scope: user selected: 2\. Full/);
+});
+
+test("questionnaire cancelled and error text show uniformly; empty stays hidden", () => {
+  assert.deepEqual(
+    questionnaireInline({
+      content: [{ type: "text", text: "User cancelled the questionnaire" }],
+      details: { cancelled: true },
+    }),
+    ["   ⎿ User cancelled the questionnaire"],
+  );
+  assert.deepEqual(
+    questionnaireInline({
+      content: [{ type: "text", text: "Error: No questions provided" }],
+    }),
+    ["   ⎿ Error: No questions provided"],
+  );
+  assert.equal(questionnaireInline({ content: [{ type: "text", text: "  \n " }] }).join(""), "");
+  assert.equal(questionnaireInline({}).join(""), "");
+  assert.equal(questionnaireInline({ content: [] }).join(""), "");
+});
+
+test("questionnaire inline strips ANSI/controls and wraps long answers to width", () => {
+  const lines = questionnaireInline(
+    {
+      content: [
+        {
+          type: "text",
+          text: `Long: user wrote: \u001b[31mred\u0007 ${"word ".repeat(30)}`,
+        },
+      ],
+    },
+    {},
+    40,
+  );
+  const joined = lines.join("\n");
+  assert.equal(joined.includes("\u001b"), false);
+  assert.match(joined, /⎿ Long: user wrote: red word/);
+  assert.ok(lines.length > 1);
+  for (const line of lines) assert.ok(line.length <= 40, line);
+});
+
+test("disposing a questionnaire override restores the built-in inline body", () => {
+  const result = { content: [{ type: "text", text: "Scope: user wrote: x" }] };
+  const dispose = registerToolResultDisplay("questionnaire", {});
+  try {
+    assert.equal(questionnaireInline(result).join(""), "");
+  } finally {
+    dispose();
+  }
+  assert.deepEqual(questionnaireInline(result), ["   ⎿ Scope: user wrote: x"]);
+});

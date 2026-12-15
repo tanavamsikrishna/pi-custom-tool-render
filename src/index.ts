@@ -1,7 +1,8 @@
 /**
  * Individual tool-display extension.
  * Draws every tool row. Result displays own the inline body and overlay Result page.
- * edit and write are diffs; every other result is hidden.
+ * edit and write are diffs; questionnaire shows its answers;
+ * every other result is hidden.
  * Settings are the pi-custom-tool-render key from pi.getSettings().
  * There is no /tools command and no aggregate Run ledger.
  * Session events bind the tool-call detail overlay.

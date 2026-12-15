@@ -1,8 +1,8 @@
 /**
  * Runtime config for tool-row drawing and detail-overlay dismissal.
  * Diff layout and popupCloseEvents are configurable.
- * Result visibility is not a setting. Built-in displays draw edit and write diffs.
- * Unregistered results stay hidden.
+ * Result visibility is not a setting. Built-in displays draw edit and write
+ * diffs and questionnaire answers. Unregistered results stay hidden.
  */
 export const DIFF_VIEW_MODES = ["auto", "split", "unified"] as const;
 export const DIFF_INDICATOR_MODES = ["bars", "classic", "none"] as const;

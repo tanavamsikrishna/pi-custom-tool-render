@@ -1,6 +1,7 @@
 /**
- * Built-in result displays for edit and write.
- * Inline rows are diffs. Overlay Result tabs are the same diffs.
+ * Built-in result displays for edit and write, plus the questionnaire tool.
+ * Inline rows are diffs for edit/write; questionnaire shows its answer text.
+ * Overlay Result tabs are the same diffs.
  * Write shows supplied content, never an inferred overwrite delta.
  */
 import { Text, type Component } from "@earendil-works/pi-tui";
@@ -194,6 +195,26 @@ function renderWriteInline(input: InlineResultInput): Component {
     "",
   );
 }
+
+function renderQuestionnaireInline(input: InlineResultInput): Component {
+  // Content text is canonical: answer lines, cancelled and error strings alike.
+  // Answers are user-typed, so strip ANSI/controls before drawing them.
+  const text = sanitizeDetailText(
+    extractTextOutput(
+      input.result as { content?: Array<{ type: string; text?: string }> },
+    ),
+    false,
+  ).trim();
+  if (!text) return hiddenResult();
+  return applyToolResultStyle(
+    new Text(input.theme.fg("toolOutput", text), 0, 0),
+    { theme: input.theme },
+  ) as Component;
+}
+
+export const questionnaireResultDisplay: ToolResultDisplay = {
+  renderInline: renderQuestionnaireInline,
+};
 
 export const editResultDisplay: ToolResultDisplay = {
   renderInline: renderEditInline,

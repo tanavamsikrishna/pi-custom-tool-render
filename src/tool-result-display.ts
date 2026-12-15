@@ -1,7 +1,8 @@
 /**
  * Per-tool drawing for the inline row and the click overlay.
  * One registration covers the inline body, the Result tab, and the Args display.
- * Built-ins: edit and write diffs; bash and codemode Args highlighting.
+ * Built-ins: edit and write diffs; questionnaire answer text;
+ * bash and codemode Args highlighting.
  * Unregistered names keep the defaults: empty inline body, generic Result tab, YAML Args.
  * Call-line previews are a separate registry.
  */
@@ -12,6 +13,7 @@ import type { DetailRequest, DetailTab } from "./detail-viewer-model.js";
 import type { ToolDisplayConfig } from "./types.js";
 import {
   editResultDisplay,
+  questionnaireResultDisplay,
   writeResultDisplay,
 } from "./builtin-result-displays.js";
 import {
@@ -92,6 +94,7 @@ export interface ToolResultDisplay {
 const builtins: Record<string, ToolResultDisplay> = {
   edit: editResultDisplay,
   write: writeResultDisplay,
+  questionnaire: questionnaireResultDisplay,
   bash: bashArgsDisplay,
   codemode: codemodeArgsDisplay,
 };
