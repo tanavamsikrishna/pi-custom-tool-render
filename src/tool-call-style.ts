@@ -1,9 +1,10 @@
 /**
  * Tool call line and result gutter.
  * The whole call line is dim; status is shape-coded (○ pending/partial,
- * ✓ done, ✗ error in red) and colour is used only for failure. The done
- * tick can be premature for tools that emit no partial results — an
- * accepted trade-off of mapping the glyph from context alone.
+ * ✓ done, ✗ error in red) and colour is used only for failure. Done is a
+ * final result (isPartial === false): restored rows are rebuilt with a
+ * final result but never marked execution-started, so gating the tick on
+ * executionStarted would leave every reloaded row at ○.
  * Character metrics are alert-only (≥5000 chars, dim red); no duration
  * is shown. Results sit under a box-drawing prefix.
  */
@@ -43,6 +44,11 @@ export function formatStatusMarker(
 ): string {
   if (context?.isError) {
     return theme.fg("error", "✗");
+  }
+  // A final result is done even when execution never started (restored
+  // rows: see header). Live rows stay partial until that final result.
+  if (context?.isPartial === false) {
+    return theme.fg("dim", "✓");
   }
   if (context?.isPartial || !context?.executionStarted) {
     return theme.fg("dim", "○");

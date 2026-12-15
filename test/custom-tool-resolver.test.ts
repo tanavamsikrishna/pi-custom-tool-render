@@ -90,6 +90,13 @@ test("the call line never includes duration", () => {
   );
 });
 
+test("a restored done row ticks, a pending row does not", () => {
+  // Reload/resume rebuilds the row with a final result (isPartial: false)
+  // but executionStarted stays false (callLine's default).
+  assert.match(callLine("bash", { command: "ls" }, { isPartial: false }), /^\s*✓ bash \(ls\)/);
+  assert.match(callLine("bash", { command: "ls" }, { isPartial: true }), /^\s*○ bash \(ls\)/);
+});
+
 test("the call line combines JSON argument and text result characters", () => {
   const resolved = resolveToolRenderers("memory_search", () => config());
   const args = { x: "y" };

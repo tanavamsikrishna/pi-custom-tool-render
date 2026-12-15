@@ -38,6 +38,33 @@ test("marker is shape-coded: pending and partial ○, done ✓, error ✗", () =
   );
 });
 
+test("a restored final row ticks even though execution never started", () => {
+  // Pi rebuilds rows on reload/resume with updateResult() but no
+  // markExecutionStarted(), so executionStarted stays false on done rows.
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: false,
+      isPartial: false,
+    }),
+    "[dim]✓[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: false,
+      isPartial: true,
+    }),
+    "[dim]○[/] [dim]bash[/] (echo hello)",
+  );
+  assert.equal(
+    formatToolCall("bash", "echo hello", theme, {
+      executionStarted: false,
+      isPartial: false,
+      isError: true,
+    }),
+    "[error]✗[/] [error]bash[/] (echo hello)",
+  );
+});
+
 test("omits empty parentheses", () => {
   assert.equal(
     formatToolCall("todo_upsert", "", theme),
