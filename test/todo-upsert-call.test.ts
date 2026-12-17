@@ -125,7 +125,7 @@ test("the call line uses that interior and the result stays empty", () => {
   );
   assert.match(
     failed,
-    /\[error\]✗\[\/\] \[error\]todo_upsert\[\/\] \(\[success\]✓\[\/\] \[dim\]Write tests\[\/\]\)/,
+    /\[error\]✗\[\/\] \[error\]todo_upsert\[\/\] \[dim\]\(\[\/\]\[success\]✓\[\/\] \[dim\]Write tests\[\/\]\[dim\]\)\[\/\]/,
   );
 
   const resolved = resolveToolRenderers("todo_upsert", () => DEFAULT_TOOL_DISPLAY_CONFIG);

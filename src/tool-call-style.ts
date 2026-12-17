@@ -68,7 +68,10 @@ export function formatToolCall(
   const metrics = chars
     ? ` ${theme.style(`· ${chars}`, { fg: "error", dim: true })}`
     : "";
-  const enclosed = target.length > 0 ? ` (${target})` : "";
+  const enclosed =
+    target.length > 0
+      ? ` ${theme.fg("dim", "(")}${target}${theme.fg("dim", ")")}`
+      : "";
   const name = theme.fg(context?.isError ? "error" : "dim", label);
   return `${marker} ${name}${enclosed}${metrics}`;
 }

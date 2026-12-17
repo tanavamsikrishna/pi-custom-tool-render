@@ -12,29 +12,29 @@ const theme = {
 test("marker is shape-coded: pending and partial ○, done ✓, error ✗", () => {
   assert.equal(
     formatToolCall("bash", "echo hello", theme),
-    "[dim]○[/] [dim]bash[/] (echo hello)",
+    "[dim]○[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, { executionStarted: false }),
-    "[dim]○[/] [dim]bash[/] (echo hello)",
+    "[dim]○[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       isPartial: true,
     }),
-    "[dim]○[/] [dim]bash[/] (echo hello)",
+    "[dim]○[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, { executionStarted: true }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       isError: true,
     }),
-    "[error]✗[/] [error]bash[/] (echo hello)",
+    "[error]✗[/] [error]bash[/] [dim]([/]echo hello[dim])[/]",
   );
 });
 
@@ -46,14 +46,14 @@ test("a restored final row ticks even though execution never started", () => {
       executionStarted: false,
       isPartial: false,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: false,
       isPartial: true,
     }),
-    "[dim]○[/] [dim]bash[/] (echo hello)",
+    "[dim]○[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
@@ -61,7 +61,7 @@ test("a restored final row ticks even though execution never started", () => {
       isPartial: false,
       isError: true,
     }),
-    "[error]✗[/] [error]bash[/] (echo hello)",
+    "[error]✗[/] [error]bash[/] [dim]([/]echo hello[dim])[/]",
   );
 });
 
@@ -82,21 +82,21 @@ test("shows character metrics only at or above 5000, middot-separated in dim red
       executionStarted: true,
       contextChars: 4999,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       contextChars: 5000,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 5K chars[/]",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/] [error+dim]· 5K chars[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       contextChars: 12000,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 12K chars[/]",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/] [error+dim]· 12K chars[/]",
   );
 });
 
@@ -106,28 +106,28 @@ test("never shows duration, even when present in context", () => {
     durationMs: 9999,
     contextChars: 12000,
   });
-  assert.equal(line, "[dim]✓[/] [dim]bash[/] (echo hello) [error+dim]· 12K chars[/]");
+  assert.equal(line, "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/] [error+dim]· 12K chars[/]");
   assert.equal(line.includes("ms"), false);
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       durationMs: 9999,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
 });
 
 test("omits unavailable, invalid, and partial metrics", () => {
   assert.equal(
     formatToolCall("bash", "echo hello", theme, { executionStarted: true }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
       executionStarted: true,
       contextChars: Number.NaN,
     }),
-    "[dim]✓[/] [dim]bash[/] (echo hello)",
+    "[dim]✓[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
   assert.equal(
     formatToolCall("bash", "echo hello", theme, {
@@ -136,7 +136,7 @@ test("omits unavailable, invalid, and partial metrics", () => {
       contextChars: 12000,
       durationMs: 12,
     }),
-    "[dim]○[/] [dim]bash[/] (echo hello)",
+    "[dim]○[/] [dim]bash[/] [dim]([/]echo hello[dim])[/]",
   );
 });
 
